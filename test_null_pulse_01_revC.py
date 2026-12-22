@@ -97,6 +97,13 @@ def reference_observer(observations, *, sees_activity: bool):
     if not observations:
         return {"activity": None, "trace": None, "cause": None,
                 "identifiability": "INSUFFICIENT_DATA"}
+    # Mixed or unlabeled observations are rejected, never guessed at:
+    # every row must have the same width, matching the declared channel.
+    expected_width = 3 if sees_activity else 2
+    if any(len(row) != expected_width for row in observations):
+        raise ValueError(
+            "mixed or unlabeled observations: row width does not match "
+            f"the declared channel (expected {expected_width})")
     if sees_activity:
         active = any(row[1] == 1 for row in observations)
         trace = any(row[2] > 0 for row in observations)
@@ -245,6 +252,28 @@ def test_observer_null_memory_only(scenarios):
 def test_observer_empty_input():
     verdict = reference_observer((), sees_activity=False)
     assert verdict["identifiability"] == "INSUFFICIENT_DATA"
+
+
+def test_mixed_observations_rejected(scenarios):
+    """Rows from both channels mixed together must be rejected."""
+    k1 = scenarios["K1"]
+    mixed = observe_memory_only(k1)[:5] + tuple(
+        zip(k1.times, k1.p, k1.m))[:5]
+    with pytest.raises(ValueError):
+        reference_observer(mixed, sees_activity=False)
+    with pytest.raises(ValueError):
+        reference_observer(mixed, sees_activity=True)
+
+
+def test_unlabeled_observations_rejected(scenarios):
+    """Observations without a matching channel label are rejected."""
+    k1 = scenarios["K1"]
+    memory_only = observe_memory_only(k1)
+    with pytest.raises(ValueError):
+        reference_observer(memory_only, sees_activity=True)
+    full = tuple(zip(k1.times, k1.p, k1.m))
+    with pytest.raises(ValueError):
+        reference_observer(full, sees_activity=False)
 
 
 def test_observation_does_not_mutate(scenarios):
