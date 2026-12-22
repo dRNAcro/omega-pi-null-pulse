@@ -219,6 +219,23 @@ def test_observer_abstains_on_collision(scenarios):
     assert verdict["trace"] is True
 
 
+@pytest.mark.parametrize("scenario_name", ("K1", "K2"))
+@pytest.mark.parametrize("arrangement", ("shuffled", "duplicated", "reversed"))
+def test_observer_abstains_on_reordered_memory_only_observations(
+        scenarios, scenario_name, arrangement):
+    observations = observe_memory_only(scenarios[scenario_name])
+    if arrangement == "shuffled":
+        observations = observations[::2] + observations[1::2]
+    elif arrangement == "duplicated":
+        observations = observations + observations
+    else:
+        observations = tuple(reversed(observations))
+
+    verdict = reference_observer(observations, sees_activity=False)
+    assert verdict["identifiability"] == "NON_IDENTIFIABLE"
+    assert verdict["cause"] is None
+
+
 def test_observer_full_history_k1(scenarios):
     k1 = scenarios["K1"]
     obs = tuple(zip(k1.times, k1.p, k1.m))
@@ -245,6 +262,12 @@ def test_observer_null_memory_only(scenarios):
 def test_observer_empty_input():
     verdict = reference_observer((), sees_activity=False)
     assert verdict["identifiability"] == "INSUFFICIENT_DATA"
+
+
+def test_observer_rejects_mixed_observations_without_mode():
+    observations = ((0.0, 0.0), (1.0, 1, 0.5))
+    with pytest.raises(TypeError):
+        reference_observer(observations)
 
 
 def test_observation_does_not_mutate(scenarios):
